@@ -60,7 +60,7 @@ add(f'<text x="32" y="36" font-size="16" font-weight="700" fill="{INK}">'
     f'The 0243 ladder against measured tone height</text>')
 add(f'<text x="32" y="58" font-size="12" fill="{MUTE}">'
     f'{MODEL["songs"]} Cantopop songs, {MODEL["syllables"]:,} sung syllables. '
-    f'Height is median semitones relative to each song&#8217;s median pitch.</text>')
+    f'Height is mean semitones relative to each song&#8217;s median pitch.</text>')
 
 # ---- column headers ----
 for x, label, sub, col in (
