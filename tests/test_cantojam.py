@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from cantojam import Lexicon, ToneModel, build_contour, check, syllabify
 from cantojam.check import parse_melody, parse_note
 from cantojam.contour import note_name, parse_key, render
+from cantojam.model import LADDER_0243
 
 LINES = [
     "今日天氣真係好",
@@ -76,11 +77,12 @@ class TestLexicon:
 
 
 class TestModel:
-    def test_measured_ladder_disagrees_with_0243(self, model):
-        # 0243 buckets tones 5 and 6 together. The corpus puts 5 with 3.
+    def test_measured_ladder_matches_0243_order(self, model):
+        # 0243 puts tone 5 on tone 3's rung, above tone 6. The corpus agrees.
+        assert LADDER_0243["5"] == LADDER_0243["3"] > LADDER_0243["6"]
         assert model.level("5") > model.level("6")
         assert abs(model.level("5") - model.level("3")) < 0.5
-        # Tone 4 is a cliff, not a rung.
+        # What 0243 cannot say: tone 4 is a cliff, not one rung down.
         assert model.level("6") - model.level("4") > 2.5
 
     def test_tone_order(self, model):

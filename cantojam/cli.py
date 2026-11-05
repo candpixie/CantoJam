@@ -206,7 +206,7 @@ def cmd_model(args):
             stats = model.transition(first, second)
             row += f"{stats['median']:+5g}({stats['n']:5d})" if stats else "     -     "
         print(row)
-    print("\nthe two claims that contradict the 0243 ladder, with 95% intervals:")
+    print("\nkey tone pairs, with 95% intervals:")
     for first, second, way in (("6", "5", "up"), ("5", "6", "down"),
                                ("4", "1", "up"), ("4", "6", "up")):
         band = model.interval_for(first, second, way)

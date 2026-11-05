@@ -1,8 +1,9 @@
 """Does a tone constrain a whole melisma, or only where it begins?
 
 cantojam keeps a melismatic syllable on its first note and ignores the rest.
-That was a convenience, not a finding, and 15.9% of syllables in the corpus are
-melismas, so it hides about 6,500 notes. This settles whether that is safe.
+That was a convenience, not a finding. Counting only real pitch changes (a
+tied note is one note held, not a melisma) 2.8% of syllables are melismas,
+hiding about 1,150 notes. This settles whether ignoring them is safe.
 
 The obvious hypothesis: tones 2 and 5 are rising contours, so their melismas
 should rise, and tone 4 falls, so its melismas should fall. The corpus says no.
@@ -42,7 +43,8 @@ def syllable_runs(paths):
     """Every sung syllable as (tone, [pitch, ...]).
 
     A row whose text and jyutping spines are both null continues the previous
-    syllable, which is how Humdrum writes a melisma.
+    syllable, which is how Humdrum writes a melisma. A tie continuation (]
+    or _ in the kern token) is the previous note held, so it adds no note.
     """
     runs = []
     for path in paths:
@@ -66,7 +68,7 @@ def syllable_runs(paths):
                 continue
 
             if text == "." and jyut == ".":
-                if current:
+                if current and "]" not in kern and "_" not in kern:
                     current[1].append(pitch)
                 continue
             if current:
@@ -126,7 +128,7 @@ def main():
         low, high = wilson(up, len(runs_for))
         print(f"  {label:<22} rises {up / len(runs_for):>5.1%}  "
               f"n={len(runs_for):>5}  95% CI [{low:.1%}, {high:.1%}]")
-    print("  the rising contours rise LEAST. The hypothesis is refuted.")
+    print("  the rising contours barely rise. The hypothesis is refuted.")
 
     model = ToneModel()
     tones = sorted(net_by_tone)
