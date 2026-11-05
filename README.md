@@ -388,13 +388,13 @@ melody rises, holds, or falls.
 | measured tone heights | 80.4% |
 | measured transition table | **81.8%** |
 
-**The measured model beats the 0243 ladder by 10.7 points on songs it has never
-seen**, and the gap is far larger than the spread across folds (sd ≈ 0.011).
+**The measured model beats the 0243 ladder by 10.8 points on songs it has never
+seen**, and the gap is far larger than the spread across folds (sd ≈ 0.012).
 
 The hard rules cantojam actually enforces, learned from training songs only,
-are broken by **4.22%** of held-out pairs (fold range 3.51% to 4.99%). Compare
+are broken by **4.16%** of held-out pairs (fold range 3.52% to 5.23%). Compare
 that to the 3.91% in-sample figure from `validate.py`: the model loses only
-about a third of a point when moved onto unseen songs, which is the evidence
+about a quarter of a point when moved onto unseen songs, which is the evidence
 that these rules are a real property of the genre rather than an artefact of
 105 particular songs.
 
