@@ -23,6 +23,7 @@ Usage:
 
 import argparse
 import collections
+import hashlib
 import os
 import statistics
 import sys
@@ -97,8 +98,13 @@ def predictors(levels, counts, majority):
 
 def run(songs, folds, seed):
     # Deterministic round-robin assignment after a fixed shuffle, so the split
-    # is reproducible without depending on the platform's RNG.
-    order = sorted(range(len(songs)), key=lambda i: (hash((seed, songs[i][0])), i))
+    # is reproducible without depending on the platform's RNG. Built-in hash()
+    # is salted per process for strings, so it would change the split on
+    # every run; md5 of seed and song name is stable everywhere.
+    def key(i):
+        digest = hashlib.md5(f"{seed}:{songs[i][0]}".encode()).hexdigest()
+        return (digest, i)
+    order = sorted(range(len(songs)), key=key)
     buckets = [[] for _ in range(folds)]
     for position, index in enumerate(order):
         buckets[position % folds].append(songs[index])
