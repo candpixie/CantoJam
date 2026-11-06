@@ -441,3 +441,17 @@ def test_a_melody_lines_up_across_an_english_word():
     assert [r["char"] for r in rows] == ["聽", "一", "首", "song", "就", "夠"]
     assert rows[3]["tone"] is None       # no tone rule reaches across it
     assert not rows[3]["violation"] and not rows[4]["violation"]
+
+
+def test_tied_note_is_not_a_melisma(tmp_path):
+    # A tie continuation (] or _) is the same note held, not a new note.
+    from scripts.melisma import syllable_runs
+    krn = tmp_path / "t.krn"
+    krn.write_text("**kern\t**text\t**jyutping\n"
+                   "[4c\t詩\tsi1\n"
+                   "4c]\t.\t.\n"
+                   "4e\t試\tsi3\n"
+                   "8d\t.\t.\n"
+                   "*-\t*-\t*-\n", encoding="utf-8")
+    runs = syllable_runs([str(krn)])
+    assert runs == [("1", [60]), ("3", [64, 62])]
