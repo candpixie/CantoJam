@@ -14,12 +14,12 @@ MODEL = json.loads((ROOT / "cantojam" / "data" / "model.json").read_text())
 
 # The four-level ladder lyricists use. Rungs are evenly spaced by construction:
 # it encodes order and grouping, not a metric distance.
-LADDER_0243 = {"4": 0, "5": 1, "6": 1, "3": 2, "1": 3, "2": 3}
+LADDER_0243 = {"4": 0, "6": 1, "3": 2, "5": 2, "1": 3, "2": 3}
 
 NAMES = {"1": "陰平", "2": "陰上", "3": "陰去", "4": "陽平", "5": "陽上", "6": "陽去"}
 
 # Tones whose measured height contradicts the ladder.
-CONTRADICTS = {"4": "2", "5": "1"}
+CONTRADICTS = {"4": "1"}
 
 W, H = 720, 492
 L, R = 150, 452          # ladder column, measured column
@@ -60,7 +60,7 @@ add(f'<text x="32" y="36" font-size="16" font-weight="700" fill="{INK}">'
     f'The 0243 ladder against measured tone height</text>')
 add(f'<text x="32" y="58" font-size="12" fill="{MUTE}">'
     f'{MODEL["songs"]} Cantopop songs, {MODEL["syllables"]:,} sung syllables. '
-    f'Height is median semitones relative to each song&#8217;s median pitch.</text>')
+    f'Height is mean semitones relative to each song&#8217;s median pitch.</text>')
 
 # ---- column headers ----
 for x, label, sub, col in (
@@ -152,10 +152,7 @@ for tone in order:
 # ---- findings, as footnotes so nothing overlaps the plot ----
 tr = MODEL["transitions"]
 notes = [
-    ("1", ['Tone 5 sits with tone 3, not tone 6. The ladder buckets 5 and 6 onto one rung,',
-           f'but 6→5 rises {tr["65"]["up"] * 100:.1f}% of the time (n={tr["65"]["n"]:,}) '
-           f'and 5→6 falls {tr["56"]["down"] * 100:.1f}% (n={tr["56"]["n"]:,}).']),
-    ("2", [f'Tone 4 is a cliff, not a rung. The ladder puts it one step below tone 6; '
+    ("1", [f'Tone 4 is a cliff, not a rung. The ladder puts it one step below tone 6; '
            f'measured, it is {levels["6"] - levels["4"]:.2f} semitones below,',
            'the largest gap between any two adjacent tones.']),
 ]

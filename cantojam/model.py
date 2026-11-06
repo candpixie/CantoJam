@@ -8,7 +8,10 @@ DATA = os.path.join(os.path.dirname(__file__), "data")
 
 # The four-level ladder lyricists use (0243). cantojam does not rely on it, but
 # it is here so tools can compare the folk model against the measured one.
-LADDER_0243 = {"4": 0, "5": 1, "6": 1, "3": 2, "1": 3, "2": 3}
+# The name is the mapping: 零二四三 is ling4 ji6 sei3 saam1, so tone 4 is 0,
+# tone 6 is 2, tone 3 (with tone 5) is 4, tone 1 (with tone 2) is 3, and the
+# rungs run 0 < 2 < 4 < 3 from low to high (Huang 1989).
+LADDER_0243 = {"4": 0, "6": 1, "3": 2, "5": 2, "1": 3, "2": 3}
 
 TONE_NAMES = {
     "1": "陰平 high level",
