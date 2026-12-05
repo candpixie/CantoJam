@@ -7,7 +7,7 @@ name = "cantojam"
 version = "0.2.0"
 description = "Melody and tone fit for Cantonese lyrics, measured from a corpus of Cantopop"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { file = "LICENSE" }
 authors = [{ name = "Candy Xie" }]
 keywords = ["cantonese", "cantopop", "jyutping", "lyrics", "songwriting",
