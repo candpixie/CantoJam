@@ -21,6 +21,19 @@ redistributed under CC BY 4.0, matching the source. See `DATA_LICENSE.md`.
 Thank you to Jason Lee for transcribing and openly licensing the corpus. This
 project would not exist without it.
 
+## rime-cantonese word list (used, with thanks)
+
+`cantojam/data/words.json` and `web/words.js` are a filtered list of words from:
+
+> CanCLID, *rime-cantonese* (`jyut6ping3.words.dict.yaml`)
+> https://github.com/rime/rime-cantonese
+> Licensed CC BY 4.0
+
+Only the words themselves are kept (2 to 4 characters whose characters all
+appear in the corpus), with no readings. They are used to cut a line into words
+and to keep lexical hints to whole dictionary words. `scripts/build_wordset.py`
+rebuilds the list from a checkout. Tones still come from the corpus.
+
 ## Canto-0243 (inspiration, not a dependency)
 
 > bill-iu, *Canto-0243 (ONE·搵·韻)*
