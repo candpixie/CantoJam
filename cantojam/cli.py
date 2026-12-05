@@ -89,7 +89,12 @@ def cmd_contour(args):
 
 def cmd_check(args):
     lexicon = Lexicon(parse_overrides(args.override))
-    result = check(args.text, melody_from(args, args.melody), lexicon=lexicon)
+    # Typed notes go in as written, so melismas ('A-G') survive to the report.
+    melody = melody_from(args, args.melody)
+    if args.melody and not (args.degrees or args.midi):
+        from .check import parse_melody_groups
+        melody = parse_melody_groups(args.melody)
+    result = check(args.text, melody, lexicon=lexicon)
     if args.json:
         json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
         print()
@@ -97,12 +102,13 @@ def cmd_check(args):
     if result["length_mismatch"]:
         print(f"warning: {result['syllables']} sung syllables but "
               f"{result['notes']} notes")
+    width = max([4] + [len(r["note"] or "") for r in result["rows"]])
     for row in result["rows"]:
         mark = "X" if row["violation"] else "?" if row["unusual"] else " "
         interval = row.get("interval")
         step = f"{interval:+3d}" if interval is not None else "  ."
         print(f" {mark} {row['char']}  {row['jyutping'] or '?':<8} "
-              f"{row['note'] or '-':<4} {step}")
+              f"{row['note'] or '-':<{width}} {step}")
     if result["violations"] or result["unusual"]:
         print()
     for row in result["violations"]:

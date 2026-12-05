@@ -469,10 +469,72 @@ export function rime(jyutping) {
 let entries = null;
 export function wordsLoaded() { return entries !== null; }
 
+let dictionary = null;
+
 export async function loadWords() {
-  if (entries) return entries;
-  ({ LEXICON: entries } = await import("./lexicon.js"));
+  if (entries && dictionary) return entries;
+  const [{ LEXICON }, { WORDS }] = await Promise.all([
+    import("./lexicon.js"), import("./words.js")]);
+  entries = LEXICON;
+  dictionary = new Set(WORDS);
   return entries;
+}
+
+/* Cut a line into words by forward longest match against the rime-cantonese
+   word list. Mirrors cantojam/fit.py segment(). */
+export function segment(chars) {
+  if (!dictionary) throw new Error("call loadWords() first");
+  const spans = [];
+  let i = 0;
+  while (i < chars.length) {
+    let length = 1;
+    for (let n = Math.min(4, chars.length - i); n > 1; n--) {
+      if (dictionary.has(chars.slice(i, i + n).join(""))) { length = n; break; }
+    }
+    spans.push([i, length]);
+    i += length;
+  }
+  return spans;
+}
+
+const MOVES = [];
+for (let d = 1; d <= 7; d++) MOVES.push(-d, d);
+
+/* Shift one of the two notes at a clash. The corpus's own step for the pair is
+   tried first, then the smallest move. A move counts only if the clash clears
+   and nothing new breaks. Mirrors cantojam/fit.py note_moves(). */
+export function noteMoves(text, pitches, index, overrides = {}) {
+  const base = check(text, pitches, overrides);
+  const flagged = (rows, key) => new Set(rows.filter((r) => r[key]).map((r) => r.index));
+  const beforeBad = flagged(base.rows, "violation");
+  const beforeOdd = flagged(base.rows, "unusual");
+  const rows = base.rows;
+  const median = rows[index].tone && rows[index - 1].tone
+    ? suggestedInterval(rows[index - 1].tone, rows[index].tone) : null;
+  const out = [];
+  for (const at of [index, index - 1]) {
+    if (at < 0) continue;
+    let preferred = [];
+    if (median !== null) {
+      const target = at === index ? pitches[index - 1] + median : pitches[index] - median;
+      if (target !== pitches[at]) preferred = [Math.round(target - pitches[at])];
+    }
+    for (const delta of [...preferred, ...MOVES.filter((d) => !preferred.includes(d))]) {
+      const trial = [...pitches];
+      trial[at] += delta;
+      const result = check(text, trial, overrides);
+      const bad = flagged(result.rows, "violation");
+      const odd = flagged(result.rows, "unusual");
+      if (bad.has(index) || odd.has(index)) continue;
+      if ([...bad].some((k) => !beforeBad.has(k)) || [...odd].some((k) => !beforeOdd.has(k))) continue;
+      out.push({ index: at, from: noteName(pitches[at]), to: noteName(trial[at]),
+                 delta, corpusMedian: preferred.includes(delta) });
+      break;
+    }
+  }
+  out.sort((a, b) => (a.corpusMedian === b.corpusMedian ? 0 : a.corpusMedian ? -1 : 1)
+    || Math.abs(a.delta) - Math.abs(b.delta));
+  return out;
 }
 
 function rimeOf(text) {
@@ -584,9 +646,6 @@ export function parseDegrees(text, key = "F major", octave = 4) {
   return out;
 }
 
-/* A clash sits between two syllables. Replacing the phrase that spans it is
-   tried first, then the wider phrase, then either character alone. */
-const WINDOWS = [[-1, 2], [-1, 3], [0, 2], [-1, 1], [0, 1]];
 
 export function repairs(text, melody, {
   keepRhyme = true, minCount = 2, limit = 6, allowUnusual = false,
@@ -615,15 +674,24 @@ export function repairs(text, melody, {
     return pins;
   };
 
+  /* Swaps replace whole words only, so a hint never splits a word in half,
+     and multi-character candidates must be dictionary words. */
+  const spans = segment(here);
+  const spanOf = [];
+  for (const span of spans) for (let k = span[0]; k < span[0] + span[1]; k++) spanOf[k] = span;
+
   const problems = [];
   for (const row of rows) {
     if (!row.violation && !row.unusual) continue;
     const phrases = [];
     const singles = [];
     const seen = new Set();
-    for (const [offset, length] of WINDOWS) {
-      const start = row.index + offset;
-      if (start < 0 || start + length > rows.length) continue;
+    const left = spanOf[row.index - 1];
+    const right = spanOf[row.index];
+    const windows = left === right ? [left]
+      : [left, right, [left[0], left[1] + right[1]]];
+    for (const [start, length] of windows) {
+      if (start + length > rows.length) continue;
       const was = here.slice(start, start + length).join("");
       const filters = { minCount };
       if (keepRhyme && rhyme && start + length > last) filters.rimesWith = rhyme;
@@ -631,6 +699,7 @@ export function repairs(text, melody, {
                                   { allowUnusual, ...filters })) {
         const key = `${start}:${entry.w}`;
         if (entry.w === was || seen.has(key)) continue;
+        if (length > 1 && !dictionary.has(entry.w)) continue;
         seen.add(key);
         (length === 1 ? singles : phrases).push({
           start, length, replaces: was, word: entry.w, jyutping: entry.j,
@@ -646,6 +715,7 @@ export function repairs(text, melody, {
       index: row.index,
       kind: row.violation ? "violation" : "unusual",
       message: row.message || "",
+      moves: noteMoves(text, pitches, row.index, overrides),
       phrases: phrases.slice(0, limit), singles: singles.slice(0, limit),
       phraseTotal: phrases.length, singleTotal: singles.length,
     });

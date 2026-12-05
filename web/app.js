@@ -669,12 +669,21 @@ function insertWord(entry) {
    guessing wrong is silent, so the digits decide it: 1-7 with the usual
    octave and accidental marks reads as degrees. */
 function parseMelodyLine(text) {
+  text = text.replace(/\|/g, " ");
   const tokens = text.replace(/,/g, " ").trim().split(/\s+/).filter(Boolean);
   if (!tokens.length) return [];
   const degreeish = tokens.every((t) => /^[#b♯♭]?[0-7]['^.,_]*$/.test(t));
-  return degreeish
-    ? cj.parseDegrees(text, state.key, cj.parseNote(state.center) >= 60 ? 4 : 3)
-    : cj.parseMelody(text);
+  if (degreeish) {
+    return cj.parseDegrees(text, state.key, cj.parseNote(state.center) >= 60 ? 4 : 3);
+  }
+  // Note names as a writer types them: 'A-G' is one syllable over two notes
+  // (it sits on its first note, like the corpus model), and a bare letter
+  // takes the octave of the centre note.
+  const octave = Math.floor(cj.parseNote(state.center) / 12) - 1;
+  return tokens.map((t) => {
+    const first = t.split(/-(?=[A-Ga-g])/)[0];
+    return /^[A-Ga-g][#b♯♭]*$/.test(first) ? cj.parseNote(first + octave) : cj.parseNote(first);
+  });
 }
 
 function applyMelody(perLine, label) {
@@ -757,6 +766,30 @@ function swapButton(option, lineIndex) {
   return button;
 }
 
+/* Shift one note and keep the words. The corpus's usual step for the pair is
+   offered first; the move is checked so it breaks nothing else in the line. */
+function moveButton(move, lineIndex, report) {
+  const button = document.createElement("button");
+  button.className = "swap";
+  button.type = "button";
+  const char = report.check.rows[move.index].char;
+  button.innerHTML =
+    `<span class="was">${char} ${move.from}</span> \u2192 ` +
+    `<span class="now">${move.to}</span>` +
+    `<span class="meta">${move.delta > 0 ? "+" : ""}${move.delta} · ` +
+    `${move.corpusMedian ? "the step lyricists usually sing here" : "smallest move that clears it"}</span>`;
+  button.onclick = () => {
+    const line = state.lines[lineIndex];
+    if (!line) return;
+    line.pitches[move.index] += move.delta;
+    line.edited = true;
+    render();
+    scheduleSave();
+    runFixer();
+  };
+  return button;
+}
+
 function replaceInLine(lineIndex, option) {
   const line = state.lines[lineIndex];
   if (!line) return;
@@ -810,11 +843,19 @@ function runFixer() {
       why.textContent = problem.message;
       block.append(title, why);
 
+      if (problem.moves.length) {
+        const bucket = document.createElement("p");
+        bucket.className = "bucket";
+        bucket.textContent = "move a note, the words stay";
+        block.append(bucket);
+        for (const move of problem.moves) block.append(moveButton(move, lineIndex, report));
+      }
+
       for (const [list, total, label] of [
         [problem.phrases, problem.phraseTotal,
-         "phrases the corpus wrote as a unit"],
+         "or swap whole words, sense is yours to judge"],
         [problem.singles, problem.singleTotal,
-         "single characters that fit the notes, sense is yours to judge"],
+         "or swap the single character"],
       ]) {
         if (!list.length) continue;
         const bucket = document.createElement("p");
@@ -824,12 +865,11 @@ function runFixer() {
         block.append(bucket);
         for (const option of list) block.append(swapButton(option, lineIndex));
       }
-      if (!problem.phrases.length && !problem.singles.length) {
+      if (!problem.moves.length && !problem.phrases.length && !problem.singles.length) {
         const none = document.createElement("p");
         none.className = "why";
-        none.textContent = "Nothing in the corpus fits here. Try including " +
-          "rare moves, lowering the minimum uses, letting the rhyme change, " +
-          "or moving the note instead.";
+        none.textContent = "Nothing fits here. Try including rare moves, " +
+          "lowering the minimum uses, or letting the rhyme change.";
         block.append(none);
       }
       host.append(block);

@@ -455,3 +455,75 @@ def test_tied_note_is_not_a_melisma(tmp_path):
                    "*-\t*-\t*-\n", encoding="utf-8")
     runs = syllable_runs([str(krn)])
     assert runs == [("1", [60]), ("3", [64, 62])]
+
+
+class TestMelodyInput:
+    """Bars, melismas and octave-less notes, typed the way a writer hums."""
+
+    def test_bar_lines_are_dropped(self):
+        from cantojam.check import parse_melody
+        assert parse_melody("C4 G4 | A4") == parse_melody("C4 G4 A4")
+
+    def test_octave_less_notes_default_to_octave_4(self):
+        from cantojam.check import parse_melody
+        assert parse_melody("C G A") == parse_melody("C4 G4 A4")
+
+    def test_melisma_is_one_syllable_scored_on_its_first_note(self):
+        from cantojam.check import parse_melody, parse_melody_groups
+        assert parse_melody_groups("C A-G") == [[60], [69, 67]]
+        assert parse_melody("C A-G") == [60, 69]
+
+    def test_octave_minus_one_is_not_a_melisma(self):
+        from cantojam.check import parse_melody_groups
+        assert parse_melody_groups("C-1") == [[0]]
+
+    def test_check_takes_the_written_form(self):
+        from cantojam import check
+        spaced = check("如 果 可 以 | 穿 越 時 空", "C G G G | A G C A-G")
+        plain = check("如果可以穿越時空", "C4 G4 G4 G4 A4 G4 C4 A4")
+        assert not spaced["length_mismatch"]
+        assert [r["violation"] for r in spaced["rows"]] == \
+            [r["violation"] for r in plain["rows"]]
+        assert spaced["rows"][-1]["note"] == "A4-G4"
+        assert spaced["rows"][-1]["melisma"]
+
+
+class TestHints:
+    """Hints keep words whole, use dictionary words, and offer a note move."""
+
+    LINE, MELODY = "如果可以穿越時空", "C4 G4 G4 G4 A4 G4 C4 A4"
+
+    def test_line_is_cut_into_words(self):
+        from cantojam.fit import segment
+        assert ["".join("如果可以穿越時空"[a:a + n]) for a, n in
+                segment(list("如果可以穿越時空"))] == ["如果", "可以", "穿越時空"]
+
+    def test_swaps_never_split_a_word(self):
+        from cantojam.fit import repairs
+        problem = repairs(self.LINE, self.MELODY)["problems"][0]
+        assert problem["phrases"]
+        assert {o["replaces"] for o in problem["phrases"]} == {"可以"}
+        assert not problem["singles"]
+
+    def test_swaps_are_dictionary_words(self):
+        from cantojam.fit import repairs, dictionary_words
+        problem = repairs(self.LINE, self.MELODY, limit=500)["problems"][0]
+        assert all(o["word"] in dictionary_words() for o in problem["phrases"])
+        assert "一起" in {o["word"] for o in problem["phrases"]}
+
+    def test_note_move_comes_first_and_uses_the_corpus_step(self):
+        from cantojam.fit import repairs
+        move = repairs(self.LINE, self.MELODY)["problems"][0]["moves"][0]
+        assert (move["index"], move["from"], move["to"]) == (3, "G4", "F4")
+        assert move["corpus_median"]
+
+    def test_note_move_really_clears_the_line(self):
+        from cantojam import check
+        fixed = check(self.LINE, "C4 G4 G4 F4 A4 G4 C4 A4")
+        assert not fixed["violations"] and not fixed["unusual"]
+
+    def test_paper_figure_hints_unchanged(self):
+        from cantojam.fit import repairs
+        problem = repairs("我唱得不夠動人", "D3 E3 F#3 E3 D3 C#3 E3")["problems"][0]
+        top = [(o["word"], o["count"]) for o in problem["phrases"][:3]]
+        assert top == [("情人", 29), ("愛人", 16), ("無人", 16)]

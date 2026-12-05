@@ -1,12 +1,18 @@
 """Check an existing melody against the tones of its lyrics."""
 
+import re
+
 from .contour import PITCH_CLASS, note_name
 from .jyutping import Lexicon, syllabify
 from .model import ToneModel
 
 
-def parse_note(token):
-    """'F4', 'C#5', 'Bb3', or a bare MIDI number -> MIDI number."""
+def parse_note(token, default_octave=None):
+    """'F4', 'C#5', 'Bb3', or a bare MIDI number -> MIDI number.
+
+    With default_octave set, a bare letter like 'G' or 'F#' is read in that
+    octave, so a writer can type 'C G G G' the way they hum it.
+    """
     token = str(token).strip()
     if not token:
         raise ValueError("empty note")
@@ -20,16 +26,39 @@ def parse_note(token):
     while body and body[0] in "#b♯♭":
         shift += 1 if body[0] in "#♯" else -1
         body = body[1:]
+    if not body and default_octave is not None:
+        body = str(default_octave)
     if not body.lstrip("-").isdigit():
         raise ValueError(f"unknown note: {token}")
     return (int(body) + 1) * 12 + PITCH_CLASS[letter] + shift
 
 
-def parse_melody(melody):
-    """Accept a list, or a string of whitespace or comma separated notes."""
-    if isinstance(melody, str):
-        melody = melody.replace(",", " ").split()
-    return [n if isinstance(n, int) else parse_note(n) for n in melody]
+def parse_melody_groups(melody, default_octave=4):
+    """One list of notes per syllable.
+
+    A string is split on whitespace or commas. '|' marks a bar or phrase break
+    and is dropped. 'A-G' is a melisma: one syllable sung over several notes.
+    Notes without an octave are read in default_octave.
+    """
+    if not isinstance(melody, str):
+        return [list(n) if isinstance(n, (list, tuple)) else
+                [n if isinstance(n, int) else parse_note(n, default_octave)]
+                for n in melody]
+    groups = []
+    for token in melody.replace(",", " ").replace("|", " ").split():
+        # split 'A-G' and 'A4-G4' but not 'C-1' (C in octave -1)
+        parts = re.split(r"-(?=[A-Ga-g])", token)
+        groups.append([parse_note(part, default_octave) for part in parts])
+    return groups
+
+
+def parse_melody(melody, default_octave=4):
+    """Accept a list, or a string of notes. One MIDI number per syllable.
+
+    A melisma counts as its first note, the same rule the corpus model is
+    built with (scripts/melisma.py).
+    """
+    return [group[0] for group in parse_melody_groups(melody, default_octave)]
 
 
 def check(text, melody, lexicon=None, model=None, overrides=None):
@@ -40,7 +69,8 @@ def check(text, melody, lexicon=None, model=None, overrides=None):
     """
     model = model or ToneModel()
     lexicon = lexicon or Lexicon(overrides)
-    pitches = parse_melody(melody)
+    groups = parse_melody_groups(melody)
+    pitches = [group[0] for group in groups]
     # Toneless syllables still occupy a note, matching build_contour. They can
     # never be a violation and they break the constraint between their
     # neighbours, because nothing is known about what sits between them.
@@ -54,7 +84,9 @@ def check(text, melody, lexicon=None, model=None, overrides=None):
             "jyutping": syllable["jyutping"],
             "tone": syllable["tone"],
             "midi": pitches[i] if i < len(pitches) else None,
-            "note": note_name(pitches[i]) if i < len(pitches) else None,
+            "note": ("-".join(note_name(n) for n in groups[i])
+                     if i < len(groups) else None),
+            "melisma": i < len(groups) and len(groups[i]) > 1,
             "violation": False,
             "unusual": False,
         }

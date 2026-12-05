@@ -1,41 +1,126 @@
 """Repair lyrics against a melody that is already written.
 
 `check` says which syllables fight the tune. That is the diagnosis. This is the
-treatment: for every clash it names what could stand there instead, drawn from
-what Cantopop lyricists actually wrote and constrained by the notes on both
-sides, so a fix at one seam cannot quietly break the next one.
+treatment, offered two ways for every clash:
 
-A whole phrase lifted from the corpus is a safer suggestion than a single
-character, because the phrase was written as a unit and the character was not.
-The corpus cannot tell the two apart on its own: its n-grams are raw sequences,
-so 舊日 and the boundary-crossing 日你 look alike by frequency and score the
-same PMI. Rather than pretend to a filter that does not work, phrase swaps are
-offered first and single characters are labelled as needing your judgement.
+1. Move a note. The smallest shift of either note at the clash that clears it
+   without starting a new one. The words stay exactly as written.
+2. Swap a word. Whole dictionary words only, drawn from what Cantopop
+   lyricists actually sang and constrained by the notes on both sides.
+
+The line is cut into words first (forward longest match against the word
+list), and a swap always replaces whole words, so a hint never splits a word
+in half: for 如果可以穿越時空 a clash inside 可以 is fixed by replacing 可以,
+never 以 alone or the boundary-crossing 以穿. Multi-character candidates must
+be dictionary words (rime-cantonese, CC BY 4.0), which drops corpus fragments
+such as 的感. Whether a swap keeps the meaning is still the writer's call: the
+tool ranks by how often lyricists sang a word, not by what it means.
 """
 
+import json
+import os
+
 from .check import check, parse_melody
+from .contour import note_name
 from .jyutping import Lexicon, tone_of
 from .lexicon import Lexicon as WordList
 from .model import ToneModel
 
-# A clash sits between two syllables. Replacing the phrase that spans it is
-# tried first, then the wider phrase around it, then either character alone.
-WINDOWS = ((-1, 2), (-1, 3), (0, 2), (-1, 1), (0, 1))
+DATA = os.path.join(os.path.dirname(__file__), "data")
+_WORDS = None
+MAX_WORD = 4
+# Note moves tried, smallest first, up to a perfect fifth either way.
+MOVES = sorted((d for d in range(-7, 8) if d), key=lambda d: (abs(d), d))
+
+
+def dictionary_words():
+    """The rime-cantonese word set, 2 to 4 characters, loaded once."""
+    global _WORDS
+    if _WORDS is None:
+        with open(os.path.join(DATA, "words.json"), encoding="utf-8") as f:
+            _WORDS = frozenset(json.load(f))
+    return _WORDS
+
+
+def segment(chars, words=None):
+    """Cut a line into words by forward longest match.
+
+    Returns (start, length) spans. Characters that start no known word stand
+    alone. 如果可以穿越時空 -> 如果 可以 穿越 時空.
+    """
+    words = dictionary_words() if words is None else words
+    spans, i = [], 0
+    while i < len(chars):
+        length = 1
+        for n in range(min(MAX_WORD, len(chars) - i), 1, -1):
+            if "".join(chars[i:i + n]) in words:
+                length = n
+                break
+        spans.append((i, length))
+        i += length
+    return spans
+
+
+def note_moves(text, pitches, index, lexicon, model):
+    """Shift one of the two notes at a clash, smallest move first.
+
+    A move counts only if the clash at ``index`` clears and nothing new breaks:
+    no new violation and no new rare move anywhere in the line.
+    """
+    base = check(text, pitches, lexicon=lexicon, model=model)
+    before_bad = {r["index"] for r in base["rows"] if r["violation"]}
+    before_odd = {r["index"] for r in base["rows"] if r["unusual"]}
+    # Try the corpus's own interval for this tone pair first: it is the move
+    # lyricists actually made, and it lands on a scale step far more often than
+    # the smallest possible nudge does. Then fall back to the smallest move.
+    rows = base["rows"]
+    median = None
+    if rows[index]["tone"] and rows[index - 1]["tone"]:
+        median = model.suggested_interval(rows[index - 1]["tone"],
+                                          rows[index]["tone"])
+    out = []
+    for at in (index, index - 1):
+        if at < 0:
+            continue
+        preferred = []
+        if median is not None:
+            target = (pitches[index - 1] + median if at == index
+                      else pitches[index] - median)
+            if target != pitches[at]:
+                preferred = [round(target - pitches[at])]
+        for delta in preferred + [d for d in MOVES if d not in preferred]:
+            trial = list(pitches)
+            trial[at] += delta
+            result = check(text, trial, lexicon=lexicon, model=model)
+            bad = {r["index"] for r in result["rows"] if r["violation"]}
+            odd = {r["index"] for r in result["rows"] if r["unusual"]}
+            if index in bad or index in odd:
+                continue
+            if bad - before_bad or odd - before_odd:
+                continue
+            out.append({"index": at, "from": note_name(pitches[at]),
+                        "to": note_name(trial[at]), "delta": delta,
+                        "corpus_median": delta in preferred})
+            break
+    # Corpus-median moves first, then the smaller move.
+    out.sort(key=lambda m: (not m["corpus_median"], abs(m["delta"])))
+    return out
 
 
 def repairs(text, melody, keep_rhyme=True, min_count=2, limit=6,
             allow_unusual=False, lexicon=None, words=None, model=None,
             overrides=None):
-    """Every clash in the line, each with what would fit instead.
+    """Every clash in the line, each with a note move and word swaps.
 
     keep_rhyme  a swap touching the last syllable must keep the line's rime,
                 because that is usually load bearing across the verse
     min_count   how often a candidate appears in the corpus; 1 admits hapaxes
-    limit       options per bucket, phrases and single characters counted apart
+    limit       options per bucket, words and single characters counted apart
     """
     model = model or ToneModel()
     lexicon = lexicon or Lexicon(overrides)
     words = words or WordList()
+    dictionary = dictionary_words()
 
     pitches = parse_melody(melody)
     result = check(text, pitches, lexicon=lexicon, model=model)
@@ -44,6 +129,11 @@ def repairs(text, melody, keep_rhyme=True, min_count=2, limit=6,
     here = [row["char"] for row in rows]
     last = len(rows) - 1
     rime = rows[last]["jyutping"] if rows and rows[last]["jyutping"] else None
+    spans = segment(here, dictionary)
+    span_of = {}
+    for span in spans:
+        for k in range(span[0], span[0] + span[1]):
+            span_of[k] = span
 
     def reading_note(entry):
         """Which characters must take a reading other than the default.
@@ -64,10 +154,13 @@ def repairs(text, melody, keep_rhyme=True, min_count=2, limit=6,
     for row in rows:
         if not (row["violation"] or row["unusual"]):
             continue
+        i = row["index"]
+        left, right = span_of[i - 1], span_of[i]
+        windows = [left] if left == right else [
+            left, right, (left[0], left[1] + right[1])]
         phrases, singles, seen = [], [], set()
-        for offset, length in WINDOWS:
-            start = row["index"] + offset
-            if start < 0 or start + length > len(rows):
+        for start, length in windows:
+            if start + length > len(rows):
                 continue
             was = "".join(here[start:start + length])
             filters = {"min_count": min_count}
@@ -79,6 +172,8 @@ def repairs(text, melody, keep_rhyme=True, min_count=2, limit=6,
                 key = (start, entry["w"])
                 if entry["w"] == was or key in seen:
                     continue
+                if length > 1 and entry["w"] not in dictionary:
+                    continue
                 seen.add(key)
                 (singles if length == 1 else phrases).append({
                     "start": start, "length": length, "replaces": was,
@@ -88,19 +183,21 @@ def repairs(text, melody, keep_rhyme=True, min_count=2, limit=6,
                     "line": "".join(here[:start]) + entry["w"]
                             + "".join(here[start + length:]),
                 })
-        # Least of the line disturbed first, then the most idiomatic.
+        # Least of the line disturbed first, then the most sung.
         phrases.sort(key=lambda o: (o["length"], -o["count"]))
         singles.sort(key=lambda o: -o["count"])
         problems.append({
-            "index": row["index"],
+            "index": i,
             "kind": "violation" if row["violation"] else "unusual",
             "message": row.get("message", ""),
+            "moves": note_moves(text, pitches, i, lexicon, model),
             "phrases": phrases[:limit], "singles": singles[:limit],
             "phrase_total": len(phrases), "single_total": len(singles),
         })
 
     return {"check": result, "problems": problems,
-            "clean": not problems, "line": text}
+            "clean": not problems, "line": text,
+            "words": ["".join(here[a:a + n]) for a, n in spans]}
 
 
 def _lines(options, total, limit, note=None):
@@ -141,17 +238,23 @@ def render(report):
     for problem in report["problems"]:
         out.append(f"\n{'X' if problem['kind'] == 'violation' else '?'} "
                    f"{problem['message']}")
-        if not (problem["phrases"] or problem["singles"]):
-            out.append("    nothing in the corpus fits here. Try "
-                       "--allow-unusual, --min-count 1, --no-keep-rhyme, "
-                       "or move the note instead.")
-            continue
-        limit = len(problem["phrases"])
-        out += _lines(problem["phrases"], problem["phrase_total"], limit,
-                      "phrases the corpus wrote as a unit:")
+        rows = result["rows"]
+        if problem["moves"]:
+            out.append("    move a note, the words stay:")
+            for move in problem["moves"]:
+                out.append(f"    {rows[move['index']]['char']}  {move['from']} -> "
+                           f"{move['to']}  ({move['delta']:+d})"
+                           + ("  the corpus's usual step" if move["corpus_median"] else ""))
+        if problem["phrases"]:
+            out += _lines(problem["phrases"], problem["phrase_total"],
+                          len(problem["phrases"]),
+                          "or swap whole words (sung by the corpus's "
+                          "lyricists, sense is yours to judge):")
         if problem["singles"]:
             out += _lines(problem["singles"], problem["single_total"],
                           len(problem["singles"]),
-                          "single characters that fit the notes, sense is "
-                          "yours to judge:")
+                          "or swap the single character:")
+        if not (problem["moves"] or problem["phrases"] or problem["singles"]):
+            out.append("    nothing fits here. Try --allow-unusual, "
+                       "--min-count 1 or --no-keep-rhyme.")
     return "\n".join(out)

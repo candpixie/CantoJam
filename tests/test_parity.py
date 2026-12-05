@@ -157,6 +157,7 @@ for (const line of lines.slice(0, 6)) {
     const report = cj.repairs(line, melody, { limit: 5 });
     out.repairs[line + "|" + step] = report.problems.map(p => [
       p.index, p.kind,
+      p.moves.map(m => [m.index, m.to, m.delta, m.corpusMedian]),
       p.phrases.map(o => [o.start, o.length, o.word, o.pin, o.line]),
       p.singles.map(o => [o.start, o.length, o.word, o.pin, o.line]),
       p.phraseTotal, p.singleTotal,
@@ -269,6 +270,8 @@ class TestLexiconParity:
             melody = [65 + int(step) * i for i in range(count)]
             report = repairs(line, melody, limit=5, words=words)
             mine = [[p["index"], p["kind"],
+                     [[m["index"], m["to"], m["delta"], m["corpus_median"]]
+                      for m in p["moves"]],
                      [[o["start"], o["length"], o["word"], o["pin"], o["line"]]
                       for o in p["phrases"]],
                      [[o["start"], o["length"], o["word"], o["pin"], o["line"]]
