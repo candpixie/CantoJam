@@ -19,11 +19,11 @@ const state = {
 
 // ------------------------------------------------------------------ layout
 
-const COL = 46;       // horizontal spacing between syllables
-const ROW = 15;       // vertical spacing between scale degrees
+const COL = 64;       // horizontal spacing between syllables
+const ROW = 18;       // vertical spacing between scale degrees
 const PAD_X = 40;
-const PAD_TOP = 22;
-const LABEL_H = 34;   // room under the staff for character and jyutping
+const PAD_TOP = 26;
+const LABEL_H = 44;   // room under the staff for character and jyutping
 
 function allowedPitches() {
   const { tonic, scale } = cj.parseKey(state.key);
@@ -144,14 +144,22 @@ function render() {
     scroll.append(buildGrid(line, index, result));
     card.append(scroll);
 
-    // --- messages
+    // --- messages, each clash with its hints right under the graph
     const messages = document.createElement("div");
     messages.className = "messages";
-    for (const row of [...result.violations, ...result.unusual]) {
-      const msg = document.createElement("div");
-      msg.className = `msg ${row.violation ? "violation" : "unusual"}`;
-      msg.textContent = row.message;
-      messages.append(msg);
+    const report = (result.violations.length || result.unusual.length) &&
+      cj.wordsLoaded() ? cj.repairs(line.text, line.pitches, hintOptions()) : null;
+    if (report) {
+      for (const problem of report.problems) {
+        messages.append(problemBlock(problem, report, index));
+      }
+    } else {
+      for (const row of [...result.violations, ...result.unusual]) {
+        const msg = document.createElement("div");
+        msg.className = `msg ${row.violation ? "violation" : "unusual"}`;
+        msg.textContent = row.message;
+        messages.append(msg);
+      }
     }
     if (line.unresolved.length) {
       const msg = document.createElement("div");
@@ -233,24 +241,24 @@ function buildGrid(line, lineIndex, result) {
       "aria-valuenow": line.pitches[i],
       "data-line": lineIndex, "data-index": i,
     });
-    group.append(svgEl("circle", { cx: x(i), cy: y(line.pitches[i]), r: 7 }));
+    group.append(svgEl("circle", { cx: x(i), cy: y(line.pitches[i]), r: 9 }));
 
-    const han = svgEl("text", { class: "han", x: x(i), y: height - 20 });
+    const han = svgEl("text", { class: "han", x: x(i), y: height - 24 });
     han.textContent = syllable.char;
-    const meta = svgEl("text", { class: "meta", x: x(i), y: height - 7 });
+    const meta = svgEl("text", { class: "meta", x: x(i), y: height - 6 });
     meta.textContent = syllable.jyutping || "?";
     svg.append(group, han, meta);
     // Label a note only when the pitch actually changes. Labelling every one
     // buries the contour under text.
     if (i === 0 || line.pitches[i] !== line.pitches[i - 1]) {
       const pitch = svgEl("text", {
-        class: "pitch", x: x(i), y: y(line.pitches[i]) - 13,
+        class: "pitch", x: x(i), y: y(line.pitches[i]) - 14,
       });
       pitch.textContent = cj.noteName(line.pitches[i]);
       svg.append(pitch);
     }
     group.append(svgEl("circle", {
-      cx: x(i), cy: y(line.pitches[i]), r: 14, fill: "transparent",
+      class: "grab", cx: x(i), cy: y(line.pitches[i]), r: 16,
     }));
 
     if (state.slot && state.slot.lineIndex === lineIndex) {
@@ -805,80 +813,65 @@ function replaceInLine(lineIndex, option) {
   runFixer();
 }
 
+/* Hints live inside each line's card, so they are redrawn with the graph:
+   a drag, an arrow key or a note move updates them at once. */
 function runFixer() {
-  const host = el("fixer-results");
-  host.textContent = "";
   if (!cj.wordsLoaded()) {
-    host.textContent = "Loading the word list\u2026";
-    cj.loadWords().then(runFixer);
+    cj.loadWords().then(render);
     return;
   }
+  render();
+}
 
-  const options = {
+function hintOptions() {
+  return {
     keepRhyme: el("keep-rhyme").checked,
     allowUnusual: el("fix-unusual").checked,
     minCount: parseInt(el("fix-min").value, 10),
-    limit: 6,
+    limit: 4,
   };
+}
 
-  let found = 0;
-  state.lines.forEach((line, lineIndex) => {
-    const report = cj.repairs(line.text, line.pitches, options);
-    if (report.clean) return;
-    found += report.problems.length;
+function problemBlock(problem, report, lineIndex) {
+  const block = document.createElement("div");
+  block.className = problem.kind === "violation" ? "problem" : "problem rare";
+  const why = document.createElement("p");
+  why.className = "why";
+  why.textContent = problem.message;
+  block.append(why);
 
-    const heading = document.createElement("p");
-    heading.className = "bucket";
-    heading.textContent = `Line ${lineIndex + 1}: ${line.text}`;
-    host.append(heading);
-
-    for (const problem of report.problems) {
-      const block = document.createElement("div");
-      block.className = problem.kind === "violation" ? "problem" : "problem rare";
-      const title = document.createElement("h3");
-      const row = report.check.rows[problem.index];
-      title.textContent = `${row.char} on ${row.note}`;
-      const why = document.createElement("p");
-      why.className = "why";
-      why.textContent = problem.message;
-      block.append(title, why);
-
-      if (problem.moves.length) {
-        const bucket = document.createElement("p");
-        bucket.className = "bucket";
-        bucket.textContent = "move a note, the words stay";
-        block.append(bucket);
-        for (const move of problem.moves) block.append(moveButton(move, lineIndex, report));
-      }
-
-      for (const [list, total, label] of [
-        [problem.phrases, problem.phraseTotal,
-         "or swap whole words, sense is yours to judge"],
-        [problem.singles, problem.singleTotal,
-         "or swap the single character"],
-      ]) {
-        if (!list.length) continue;
-        const bucket = document.createElement("p");
-        bucket.className = "bucket";
-        bucket.textContent = total > list.length
-          ? `${label} (${list.length} of ${total})` : label;
-        block.append(bucket);
-        for (const option of list) block.append(swapButton(option, lineIndex));
-      }
-      if (!problem.moves.length && !problem.phrases.length && !problem.singles.length) {
-        const none = document.createElement("p");
-        none.className = "why";
-        none.textContent = "Nothing fits here. Try including rare moves, " +
-          "lowering the minimum uses, or letting the rhyme change.";
-        block.append(none);
-      }
-      host.append(block);
-    }
-  });
-
-  if (!found) {
-    host.textContent = "No clashes. The lyrics sit on this melody as written.";
+  const groups = [
+    [problem.moves, null, "Move a note, the words stay",
+     (m) => moveButton(m, lineIndex, report)],
+    [problem.phrases, problem.phraseTotal, "Or swap whole words, sense is yours to judge",
+     (o) => swapButton(o, lineIndex)],
+    [problem.singles, problem.singleTotal, "Or swap the single character",
+     (o) => swapButton(o, lineIndex)],
+  ];
+  const options = document.createElement("div");
+  options.className = "options";
+  for (const [list, total, label, make] of groups) {
+    if (!list.length) continue;
+    const col = document.createElement("div");
+    col.className = "option-group";
+    const bucket = document.createElement("p");
+    bucket.className = "bucket";
+    bucket.textContent = total && total > list.length
+      ? `${label} (${list.length} of ${total})` : label;
+    col.append(bucket);
+    for (const item of list) col.append(make(item));
+    options.append(col);
   }
+  if (options.children.length) {
+    block.append(options);
+  } else {
+    const none = document.createElement("p");
+    none.className = "why";
+    none.textContent = "Nothing fits here. Try including rare moves, " +
+      "lowering the minimum uses, or letting the rhyme change.";
+    block.append(none);
+  }
+  return block;
 }
 
 // ------------------------------------------------------------------- wire
@@ -958,7 +951,12 @@ el("theme").onclick = () => {
     : now === "light" ? "dark"
     : matchMedia("(prefers-color-scheme: dark)").matches ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", next);
+  try { localStorage.setItem("cantojam-theme", next); } catch (e) { /* private mode */ }
 };
+try {
+  const saved = localStorage.getItem("cantojam-theme");
+  if (saved) document.documentElement.setAttribute("data-theme", saved);
+} catch (e) { /* private mode */ }
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") stopPlayback();

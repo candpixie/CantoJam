@@ -6,12 +6,13 @@
 <title>cantojam 協音 — melody and tone fit for Cantonese lyrics</title>
 <meta name="description" content="Type Cantonese lyrics and see the melody their tones demand. Drag notes and find out instantly when the melody fights the words. Measured from 37,877 sung syllables of Cantopop.">
 <link rel="stylesheet" href="style.css">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎼</text></svg>">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
 </head>
 <body>
 <div class="wrap">
 
 <header>
+  <button id="theme" class="theme-toggle" aria-label="Toggle colour theme" title="Light or dark">◐</button>
   <h1><span class="han">協音</span><span class="rest">cantojam</span></h1>
   <p class="tagline">
     Cantonese has six tones, and a melody that moves against them turns your
@@ -22,96 +23,89 @@
   <p class="corpus-note" id="corpus-note"></p>
 </header>
 
-<div class="field" style="margin-bottom:4px">
-  <label for="lyrics">Lyrics, one phrase per line</label>
-</div>
-<textarea id="lyrics" spellcheck="false" aria-describedby="lyrics-hint"></textarea>
-<p class="hint" id="lyrics-hint">
-  Drag a note to move it, or focus one and use <kbd>↑</kbd> <kbd>↓</kbd>.
-  Hover a red or amber connector to see what the corpus says. Your draft saves
-  itself in this browser, and <strong>Copy link</strong> puts the whole thing in
-  a URL. There is no server and no account: nothing you write is ever uploaded.
-</p>
-
-<div class="controls">
-  <div class="field">
-    <label for="key">Key</label>
-    <select id="key">
-      <option>C major</option><option>D major</option><option>E major</option>
-      <option selected>F major</option><option>G major</option>
-      <option>A major</option><option>Bb major</option><option>Eb major</option>
-      <option>A minor</option><option>D minor</option><option>E minor</option>
-      <option>C minor</option><option>D dorian</option>
-      <option>G mixolydian</option><option>C pentatonic</option>
-    </select>
+<div class="inputs">
+  <div class="input-col">
+    <label class="label" for="lyrics">Lyrics, one phrase per line</label>
+    <textarea id="lyrics" spellcheck="false" aria-describedby="lyrics-hint"></textarea>
+    <p class="hint" id="lyrics-hint">
+      Drag a note to move it, or focus one and use <kbd>↑</kbd> <kbd>↓</kbd>.
+      Hover a red or amber connector to see what the corpus says. Your draft saves
+      itself in this browser, and <strong>Copy link</strong> puts the whole thing in
+      a URL. There is no server and no account: nothing you write is ever uploaded.
+    </p>
   </div>
-  <div class="field">
-    <label for="center">Centred on</label>
-    <select id="center">
-      <option>C4</option><option>D4</option><option>E4</option>
-      <option selected>F4</option><option>G4</option><option>A4</option>
-      <option>C5</option>
-    </select>
+  <div class="input-col" id="importer">
+    <label class="label" for="melody-in">The melody already exists</label>
+    <textarea id="melody-in" spellcheck="false"
+              placeholder="1 2 3 5 6 5 3&#10;5 5 6 5 3 2 1"></textarea>
+    <div class="row">
+      <button id="apply-melody">Use this melody</button>
+      <label class="filebtn" for="midi-in">Load MIDI</label>
+      <input type="file" id="midi-in" accept=".mid,.midi,audio/midi" hidden>
+      <span class="hint inline" id="import-note"></span>
+    </div>
+    <p class="hint">
+      If you wrote the tune first, paste it here instead of dragging notes into
+      place. One melody line per lyric line, in numbered notation
+      (<code>1 2 3 5</code>, where <code>'</code> lifts an octave, <code>.</code>
+      drops one, <code>#</code> and <code>b</code> bend a semitone and
+      <code>0</code> is a rest) or in note names (<code>F4 G4 A4</code>). A MIDI
+      export works too, and is split across the lines in order. Nothing is
+      uploaded: the file is read in this browser.
+    </p>
   </div>
-  <div class="field">
-    <label for="section">Section</label>
-    <select id="section">
-      <option value="">none</option>
-      <option value="verse">verse (−3)</option>
-      <option value="prechorus">prechorus (−1)</option>
-      <option value="chorus">chorus (+1)</option>
-      <option value="bridge">bridge (+2)</option>
-    </select>
-  </div>
-  <div class="field">
-    <label for="spread">Range <span id="spread-out">2.0</span></label>
-    <input type="range" id="spread" min="0.5" max="3.5" step="0.1" value="2">
-  </div>
-  <div class="field">
-    <label for="tempo">Tempo <span id="tempo-out">92</span></label>
-    <input type="range" id="tempo" min="50" max="160" step="2" value="92">
-  </div>
-  <div class="spacer"></div>
-  <button id="redraft" class="primary" title="Discard edits and rebuild from the tones">Redraft all</button>
-  <button id="play-all">Play all</button>
-  <button id="share">Copy link</button>
-  <button id="midi">Download MIDI</button>
-  <button id="reset" title="Clear this browser's saved draft">Reset</button>
-  <button id="theme" aria-label="Toggle colour theme">◐</button>
 </div>
 
-<div id="lines"></div>
-
-<section class="finder" id="importer">
-  <h2>The melody already exists</h2>
-  <p class="hint">
-    If you wrote the tune first, paste it here instead of dragging notes into
-    place. One melody line per lyric line, in numbered notation
-    (<code>1 2 3 5</code>, where <code>'</code> lifts an octave, <code>.</code>
-    drops one, <code>#</code> and <code>b</code> bend a semitone and
-    <code>0</code> is a rest) or in note names (<code>F4 G4 A4</code>). A MIDI
-    export works too, and is split across the lines in order. Nothing is
-    uploaded: the file is read in this browser.
-  </p>
-  <textarea id="melody-in" spellcheck="false" rows="4"
-            placeholder="1 2 3 5 6 5 3&#10;5 5 6 5 3 2 1"></textarea>
-  <div class="controls">
-    <button id="apply-melody" class="primary">Use this melody</button>
-    <label class="filebtn" for="midi-in">Load MIDI</label>
-    <input type="file" id="midi-in" accept=".mid,.midi,audio/midi" hidden>
-    <span class="hint" id="import-note"></span>
+<div class="controls" id="toolbar">
+  <div class="row">
+    <button id="play-all" class="primary">Play all</button>
+    <button id="share">Copy link</button>
+    <button id="midi">Download MIDI</button>
+    <div class="spacer"></div>
+    <button id="redraft" class="quiet" title="Discard edits and rebuild from the tones">Redraft all</button>
+    <button id="reset" class="quiet" title="Clear this browser's saved draft">Reset</button>
   </div>
-</section>
-
-<section class="finder" id="fixer">
-  <h2>Fix the lyrics to the melody</h2>
-  <p class="hint">
-    Every clash above, with words that would sit on those exact notes instead,
-    taken from what Cantopop lyricists actually wrote. Phrases come first
-    because the corpus wrote them as a unit; single characters fit the notes but
-    the sense is yours to judge. Click one to put it in the lyrics.
-  </p>
-  <div class="controls">
+  <div class="row fields">
+    <div class="field">
+      <label for="key">Key</label>
+      <select id="key">
+        <option>C major</option><option>D major</option><option>E major</option>
+        <option selected>F major</option><option>G major</option>
+        <option>A major</option><option>Bb major</option><option>Eb major</option>
+        <option>A minor</option><option>D minor</option><option>E minor</option>
+        <option>C minor</option><option>D dorian</option>
+        <option>G mixolydian</option><option>C pentatonic</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="center">Centred on</label>
+      <select id="center">
+        <option>C4</option><option>D4</option><option>E4</option>
+        <option selected>F4</option><option>G4</option><option>A4</option>
+        <option>C5</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="section">Section</label>
+      <select id="section">
+        <option value="">none</option>
+        <option value="verse">verse (−3)</option>
+        <option value="prechorus">prechorus (−1)</option>
+        <option value="chorus">chorus (+1)</option>
+        <option value="bridge">bridge (+2)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="spread">Range <span id="spread-out">2.0</span></label>
+      <input type="range" id="spread" min="0.5" max="3.5" step="0.1" value="2">
+    </div>
+    <div class="field">
+      <label for="tempo">Tempo <span id="tempo-out">92</span></label>
+      <input type="range" id="tempo" min="50" max="160" step="2" value="92">
+    </div>
+  </div>
+  <div class="row fields hint-options">
+    <span class="group-label">Hints</span>
     <label class="check">
       <input type="checkbox" id="keep-rhyme" checked> Keep the line's rhyme
     </label>
@@ -123,8 +117,9 @@
       <input type="range" id="fix-min" min="1" max="10" step="1" value="2">
     </div>
   </div>
-  <div id="fixer-results"></div>
-</section>
+</div>
+
+<div id="lines"></div>
 
 <section class="finder" id="finder">
   <div class="finder-head">
